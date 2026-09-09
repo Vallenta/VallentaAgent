@@ -46,7 +46,7 @@ what has to be reachable, and what changes when the agent runs in a container.
 The startup banner lists the bound ports, the detected environment and the pairing token:
 
 ```text
-VallentaAgent 0.2.2
+VallentaAgent 0.2.3
 Control port : 64300
 Session ports: 14301-14336
 Scratch root : /home/dev/vallenta-scratch
@@ -79,6 +79,13 @@ the detected distribution.
 Installing it afterwards needs no restart. The agent checks once at startup, and Vallenta Studio
 asks it to check again when it next starts a session or tests the connection.
 
+`lldb-server` 14 or newer is required. An older one is warned about at startup rather than
+refused; the banner line then reads
+`lldb-server  : /usr/lib/llvm-12/bin/lldb-server (12.0.0) - older than 14, see the warning below`.
+Sessions are not refused, but file transfer over the platform connection fails against
+`lldb-server` 13 and older, so a sysroot import from that machine cannot run, and `lldb-server`
+10 never reports readiness, so no session starts on it at all. 
+
 `--lldb-server <PATH>` names a specific binary and takes precedence; otherwise the agent looks
 beside its own binary and then on `PATH`. A symlink is resolved to its target in every case,
 because `lldb-server` re-executes itself to service a connection and fails when it is reached
@@ -95,9 +102,12 @@ further user action by proving it knows the secret; the secret is never transmit
   is only needed to add a new one. `--token <TOKEN>` pins it for CI.
 - Five wrong tokens lock pairing for one minute, for every peer rather than only the one that
   failed.
-- Local clients (WSL2, a container, an SSH tunnel) are trusted without pairing. A shared machine
-  needs `--no-loopback-trust`, since any local user would otherwise have the same access as a
-  paired client.
+- A connection that arrives from the agent's own loopback address (127.0.0.1) is trusted without
+  pairing: a client on the same machine, or one reaching it through an SSH tunnel. A container's
+  published port is not loopback — inside the container the peer is the Docker gateway — so a
+  client on the container host pairs like any remote one. A shared machine needs
+  `--no-loopback-trust`, since any local user would otherwise have the same access as a paired
+  client.
 
 ## Ports
 
@@ -190,8 +200,8 @@ Pairings are preserved across an update. They are stored in
 machine has to be paired again. The pairing token still changes at every start; it is only needed
 to add a client that is not paired yet.
 
-Vallenta Studio copies the install command to the clipboard when it connects to an agent below
-the version range it supports, so an update is normally prompted rather than searched for.
+Vallenta Studio offers to copy this command when it connects to an agent older than it supports,
+so an update is normally prompted rather than searched for.
 
 To install a specific release instead of the current one, name it in `VALLENTA_AGENT_VERSION`.
 The variable is read by the shell that runs the script, so it goes after the pipe:
@@ -211,6 +221,7 @@ the pairing store:
 ```sh
 systemctl --user stop vallenta-agent
 vallenta-agent --uninstall-service
+systemctl --user daemon-reload
 rm -rf ~/.local/lib/vallenta-agent ~/.local/bin/vallenta-agent ~/.config/vallenta-agent
 ```
 
@@ -229,7 +240,7 @@ to the scratch root, which constrains paths rather than privileges.
 
 ## Options
 
-`vallenta-agent --help` lists them all. The most used:
+`vallenta-agent --help` prints the same list with its defaults.
 
 | Option | Meaning |
 |---|---|
@@ -237,9 +248,11 @@ to the scratch root, which constrains paths rather than privileges.
 | `--session-port-base` | first port of the session pool (default 14301) |
 | `--max-sessions` | concurrent debug sessions (default 4) |
 | `--scratch-root` | where deployed programs are kept (default `~/vallenta-scratch`) |
-| `--lldb-server` | path to lldb-server, if not on `PATH` |
+| `--lldb-server` | path to lldb-server, if not next to the agent or on `PATH` |
 | `--token` | fixed pairing token instead of one generated per start, for CI |
 | `--no-loopback-trust` | require pairing from local clients too |
+| `--session-grace` | seconds a disconnected client may reconnect before its sessions are ended (default 30) |
+| `--connect-deadline` | seconds a new session waits for its debugger before it is reclaimed (default 30) |
 | `--log-level` | error, warn, info, debug or trace (default info) |
 | `--install-service` | write a systemd user unit carrying the other options given, then exit |
 | `--uninstall-service` | remove that unit, then exit |
