@@ -9,7 +9,7 @@ This repository holds the installer and the documentation. The agent itself is a
 [release](https://github.com/Vallenta/VallentaAgent/releases); the source is not public.
 
 [Install and run](#install-and-run) · [lldb-server](#lldb-server) · [Pairing](#pairing) ·
-[Ports](#ports) · [Running it as a service](#running-it-as-a-service) ·
+[Ports](#ports) · [Running it as a service](#running-it-as-a-service) · [Logs](#logs) ·
 [Environment of the debugged program](#environment-of-the-debugged-program) ·
 [Scratch root outside the home directory](#scratch-root-outside-the-home-directory) ·
 [Updating](#updating) · [Removing the agent](#removing-the-agent) · [Security](#security) ·
@@ -46,7 +46,7 @@ what has to be reachable, and what changes when the agent runs in a container.
 The startup banner lists the bound ports, the detected environment and the pairing token:
 
 ```text
-VallentaAgent 0.2.3
+VallentaAgent 0.2.4
 Control port : 64300
 Session ports: 14301-14336
 Scratch root : /home/dev/vallenta-scratch
@@ -56,8 +56,9 @@ Paired clients: 0 (/home/dev/.config/vallenta-agent/authorized_clients.json)
 Pairing token: walrus-desert-mesa-metal
 ```
 
-Logs go to stderr. SIGTERM and SIGINT shut the agent down and stop every session server it
-started.
+The banner is the only thing written to stdout; everything after it goes to stderr, which
+[Logs](#logs) describes. SIGTERM and SIGINT shut the agent down and stop every session server
+it started.
 
 ## lldb-server
 
@@ -157,6 +158,37 @@ instance — it prints the two commands that finish the removal.
 
 The unit file is written owner-readable only, because `--token` would otherwise leave a pairing
 secret in a world-readable file.
+
+## Logs
+
+A service run is read with `journalctl --user -u vallenta-agent -f`, a container run with
+`docker logs -f`. Every line carries a timestamp, the level, the thread that wrote it and the
+fields of that one event. A deployment reads like this:
+
+```text
+2026-09-21T10:24:31.667208Z  INFO transfer-f8f9f7af96bb vallenta_agent::transfer: transfer connection accepted session=f8f9f7af96bb peer=192.168.1.20
+2026-09-21T10:24:31.880734Z  INFO transfer-f8f9f7af96bb vallenta_agent::transfer: file stored session=f8f9f7af96bb path="app" bytes=41943040 executable=true ms=203 mb_per_s=206.4
+2026-09-21T10:24:31.886760Z  INFO transfer-f8f9f7af96bb vallenta_agent::transfer: transfer finished session=f8f9f7af96bb files=2 bytes=41943061 ms=219 mb_per_s=191.1
+```
+
+`--log-level` decides how much is recorded:
+
+| Level | What it records |
+|---|---|
+| `error` | The agent's own function is broken: a listener that stopped accepting, a pairing store that cannot be written, a thread that cannot be spawned, `/proc/net/tcp` unreadable |
+| `warn` | A peer was refused or a session was ended: an invalid token, a path outside the working directory, a foreign peer on a session port, an expired deadline |
+| `info` | The default. Bound ports and the effective configuration, connections, pairings, every session's start and end, every deployed file with the rate it arrived at |
+| `debug` | One line per command with the time it took, and the `lldb-server` command line each session is started with |
+| `trace` | Nothing beyond `debug` |
+
+A level can be set per module, which makes one part of the agent verbose without the rest:
+
+```sh
+vallenta-agent --log-level "info,vallenta_agent::transfer=debug"
+```
+
+Nothing secret is logged, but the pairing token is in the startup banner, so a capture that
+includes stdout carries it. Remove it before posting a log.
 
 ## Environment of the debugged program
 
@@ -265,9 +297,9 @@ as well as the extension. Linux debugging spans both, and which side a failure c
 rarely apparent from a symptom alone.
 
 For a problem on the agent side, the startup banner carries most of what a first answer needs —
-agent version, distribution and glibc, `lldb-server` version and path. A run with
-`--log-level debug` records what the agent did; remove the pairing token from the output before
-posting it.
+agent version, distribution and glibc, `lldb-server` version and path. What the agent then did
+is in its log, and a run with `--log-level debug` records the most; see [Logs](#logs), including
+what to remove before posting one.
 
 ## License
 
