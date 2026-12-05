@@ -27,17 +27,23 @@ distribution's own packages and is covered by that distribution's terms.
 | `crypto-common` | 0.1.7 | MIT |
 | `digest` | 0.10.7 | MIT |
 | `errno` | 0.3.14 | MIT |
+| `fastrand` | 2.5.0 | MIT |
+| `flume` | 0.12.0 | MIT |
 | `generic-array` | 0.14.7 | MIT |
 | `getrandom` | 0.2.17 | MIT |
 | `heck` | 0.5.0 | MIT |
 | `hmac` | 0.12.1 | MIT |
+| `if-addrs` | 0.15.0 | MIT |
 | `is_terminal_polyfill` | 1.70.2 | MIT |
 | `itoa` | 1.0.18 | MIT |
 | `lazy_static` | 1.5.0 | MIT |
 | `libc` | 0.2.189 | MIT |
+| `lock_api` | 0.4.14 | MIT |
 | `log` | 0.4.33 | MIT |
 | `matchers` | 0.2.0 | MIT |
+| `mdns-sd` | 0.22.1 | MIT |
 | `memchr` | 2.8.3 | MIT |
+| `mio` | 1.2.4 | MIT |
 | `nu-ansi-term` | 0.50.3 | MIT |
 | `once_cell` | 1.21.4 | MIT |
 | `pin-project-lite` | 0.2.17 | MIT |
@@ -49,6 +55,7 @@ distribution's own packages and is covered by that distribution's terms.
 | `rand_core` | 0.6.4 | MIT |
 | `regex-automata` | 0.4.18 | MIT |
 | `regex-syntax` | 0.8.11 | MIT |
+| `scopeguard` | 1.2.0 | MIT |
 | `serde` | 1.0.229 | MIT |
 | `serde_core` | 1.0.229 | MIT |
 | `serde_derive` | 1.0.229 | MIT |
@@ -58,6 +65,9 @@ distribution's own packages and is covered by that distribution's terms.
 | `signal-hook` | 0.3.18 | MIT |
 | `signal-hook-registry` | 1.4.8 | MIT |
 | `smallvec` | 1.15.2 | MIT |
+| `socket-pktinfo` | 0.4.2 | MIT |
+| `socket2` | 0.6.5 | MIT |
+| `spin` | 0.9.9 | MIT |
 | `strsim` | 0.11.1 | MIT |
 | `subtle` | 2.6.1 | BSD-3-Clause |
 | `syn` | 2.0.119 | MIT |
@@ -66,7 +76,6 @@ distribution's own packages and is covered by that distribution's terms.
 | `tracing` | 0.1.44 | MIT |
 | `tracing-attributes` | 0.1.31 | MIT |
 | `tracing-core` | 0.1.36 | MIT |
-| `tracing-log` | 0.2.0 | MIT |
 | `tracing-subscriber` | 0.3.23 | MIT |
 | `typenum` | 1.20.1 | MIT |
 | `unicode-ident` | 1.0.24 | MIT and Unicode-3.0 |
@@ -80,20 +89,27 @@ MIT-licensed components that state a copyright holder state these:
 
 ```
 Copyright (c) 2006-2009 Graydon Hoare
+Copyright (c) 2009-2013 Mozilla Foundation
 Copyright (c) 2010 The Rust Project Developers
 Copyright (c) 2014 Alex Crichton
 Copyright (c) 2014 Benjamin Sago
+Copyright (c) 2014 Carl Lerche and other MIO contributors
 Copyright (c) 2014 Chris Wong
+Copyright (c) 2014 Mathijs van de Nes
 Copyright (c) 2014 Paho Lurie-Gregg
 Copyright (c) 2014 The Rust Project Developers
 Copyright (c) 2015 Andrew Gallant
 Copyright (c) 2015 Bartłomiej Kamiński
 Copyright (c) 2015 Danny Guo
 Copyright (c) 2015 The Rust Project Developers
+Copyright (c) 2016 Artyom Pavlov
 Copyright (c) 2016 Joe Wilm
 Copyright (c) 2016 The Rust Project Developers
+Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
 Copyright (c) 2017 Artyom Pavlov
 Copyright (c) 2017 tokio-jsonrpc developers
+Copyright (c) 2018 Akash Kurdekar
 Copyright (c) 2018 The Servo Project Developers
 Copyright (c) 2018-2019 The RustCrypto Project Developers
 Copyright (c) 2018-2024 The rust-random Project Developers
@@ -102,9 +118,14 @@ Copyright (c) 2019 The CryptoCorrosion Contributors
 Copyright (c) 2019 Tokio Contributors
 Copyright (c) 2020-2025 The RustCrypto Project Developers
 Copyright (c) 2021 RustCrypto Developers
+Copyright (c) 2021-2022 The Nushell Project Developers
+Copyright (c) 2021-2022, Han Xu, keepsimple@gmail.com
+Copyright (c) 2025 Pixsper
 Copyright (c) Individual contributors
 Copyright (c) The Rust Project Developers
 Copyright 2018 Developers of the Rand project
+Copyright 2018 MaidSafe.net limited.
+Copyright 2020 messense
 Copyright 2023 The Fuchsia Authors
 ```
 

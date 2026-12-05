@@ -2,8 +2,8 @@
 
 Remote debug agent for Delphi `Linux64` targets, driven by the
 [Vallenta Studio](https://github.com/Vallenta/Studio) VS Code extension. One static binary runs
-on the Linux machine, is paired once with a client, and then serves the debug sessions the
-extension starts. The release is x86_64 Linux only.
+on the Linux machine, is paired once with a client, and then serves the debug sessions started
+by the extension. The release is x86_64 Linux only.
 
 This repository holds the installer and the documentation. The agent itself is attached to each
 [release](https://github.com/Vallenta/VallentaAgent/releases); the source is not public.
@@ -17,10 +17,10 @@ This repository holds the installer and the documentation. The agent itself is a
 
 ## Install and run
 
-One command. It needs no root and installs nothing outside the home directory. The agent binary
-is statically linked, so no shared library, no sshd and no per-project setup are required;
-`lldb-server` is the one separate requirement and is covered in the next section. The installer
-needs `curl` or `wget` and `sha256sum` or `shasum`.
+The agent is installed with one command, which needs no root rights and writes nothing outside
+the home directory. The agent binary is statically linked, so no shared library, no sshd and no
+per-project setup are required; `lldb-server` is the one separate requirement and is covered in
+the next section. The installer needs `curl` or `wget` and `sha256sum` or `shasum`.
 
 ```sh
 curl -fsSL https://github.com/Vallenta/VallentaAgent/releases/latest/download/install.sh | sh
@@ -34,7 +34,7 @@ To install by hand instead, download the release tarball, unpack it anywhere and
 executable with `chmod +x vallenta-agent`.
 
 Start it with both ports named explicitly. Both have to be reachable from the development
-machine, and naming them states the numbers a firewall rule has to allow:
+machine, and the command line then states the port numbers for a firewall rule:
 
 ```sh
 vallenta-agent --port 64300 --session-port-base 14301
@@ -46,7 +46,9 @@ what has to be reachable, and what changes when the agent runs in a container.
 The startup banner lists the bound ports, the detected environment and the pairing token:
 
 ```text
-VallentaAgent 0.2.4
+VallentaAgent 0.2.5
+Name         : build-box
+Discovery    : mDNS on UDP 5353 (eth0)
 Control port : 64300
 Session ports: 14301-14336
 Scratch root : /home/dev/vallenta-scratch
@@ -56,9 +58,12 @@ Paired clients: 0 (/home/dev/.config/vallenta-agent/authorized_clients.json)
 Pairing token: walrus-desert-mesa-metal
 ```
 
-The banner is the only thing written to stdout; everything after it goes to stderr, which
-[Logs](#logs) describes. SIGTERM and SIGINT shut the agent down and stop every session server
-it started.
+`Name` is the name of the agent in Vallenta Studio: the hostname of the machine, or the value
+given with `--name`. `Discovery` lists the network interfaces on which the agent announces
+itself for *Find Agents*; see [Discovery](#discovery).
+
+Only the banner is written to stdout; all later output is written to stderr and is described
+under [Logs](#logs). SIGTERM and SIGINT shut the agent down and stop all of its session servers.
 
 ## lldb-server
 
@@ -72,7 +77,7 @@ sudo pacman -S lldb          # Arch
 sudo zypper install lldb     # openSUSE
 ```
 
-Without it the agent still starts, can be paired, and reports the problem to Vallenta Studio —
+Without it the agent still starts, can be paired, and reports the problem to Vallenta Studio;
 only debug sessions are refused. The banner line then reads
 `lldb-server  : MISSING - debug sessions will be refused`, followed by the install command for
 the detected distribution.
@@ -87,11 +92,11 @@ Sessions are not refused, but file transfer over the platform connection fails a
 `lldb-server` 13 and older, so a sysroot import from that machine cannot run, and `lldb-server`
 10 never reports readiness, so no session starts on it at all. 
 
-`--lldb-server <PATH>` names a specific binary and takes precedence; otherwise the agent looks
-beside its own binary and then on `PATH`. A symlink is resolved to its target in every case,
-because `lldb-server` re-executes itself to service a connection and fails when it is reached
-through one — which is what `/usr/bin/lldb-server` is on most distributions. The banner therefore
-shows the resolved path rather than the one that matched.
+`--lldb-server <PATH>` names a specific binary and takes precedence; otherwise the agent searches
+the directory of its own binary and then `PATH`. A symlink is resolved to its target in every
+case, because `lldb-server` re-executes itself to service a connection and fails when it was
+started through a symlink, and `/usr/bin/lldb-server` is a symlink on most distributions. The
+banner therefore shows the resolved path, not the path of the symlink.
 
 ## Pairing
 
@@ -104,47 +109,79 @@ further user action by proving it knows the secret; the secret is never transmit
 - Five wrong tokens lock pairing for one minute, for every peer rather than only the one that
   failed.
 - A connection that arrives from the agent's own loopback address (127.0.0.1) is trusted without
-  pairing: a client on the same machine, or one reaching it through an SSH tunnel. A container's
-  published port is not loopback — inside the container the peer is the Docker gateway — so a
-  client on the container host pairs like any remote one. A shared machine needs
-  `--no-loopback-trust`, since any local user would otherwise have the same access as a paired
-  client.
+  pairing: a client on the same machine, or one reaching it through an SSH tunnel. A connection
+  through a container's published port does not arrive from loopback, because inside the
+  container the peer is the Docker gateway, so a client on the container host pairs like any
+  remote one. A shared machine needs `--no-loopback-trust`, since any local user would otherwise
+  have the same access as a paired client.
 
 ## Ports
 
-**Every port the startup banner names must be reachable from the development machine over the
-LAN** — the control port and the whole session range, not just the control port. The agent
+**Every port named in the startup banner must be reachable from the development machine over the
+LAN**: the control port and the whole session range, not only the control port. The agent
 assigns one block of session ports per debug session, and Vallenta Studio then connects to those
 directly; a session whose block is unreachable fails after pairing has already succeeded.
 
 With the defaults that is **64300** for control and **14301-14336** for sessions: nine ports per
-concurrent session, four sessions. `--session-port-base` moves the range and `--max-sessions`
-sizes it. The result must stay inside 1024-49151, the user port range lldb-server accepts; the
-agent refuses a setting that leaves it.
+concurrent session, four sessions. `--session-port-base` sets the first port of the range and
+`--max-sessions` its size. The range must lie within 1024-49151, the user port range accepted by
+lldb-server; the agent refuses a setting outside it.
 
 ### In a container
 
 Publish both, and publish them **unchanged**: the host port must have the same number as the
-container port. The agent reports the ports it bound inside the container, so a block published
-under different numbers sends the debugger to ports nothing is listening on, while the control
-port keeps working and the failure looks like a session problem.
+container port. The agent reports the ports bound inside the container, so with a block
+published under different numbers the debugger connects to ports without a listener, while the
+control port keeps working and the failure looks like a session problem.
 
 ```sh
-docker run -d --name debug-target -p 64300:64300 -p 14301-14336:14301-14336 <image> sleep infinity
+docker run -d --name debug-target --hostname debug-target -p 64300:64300 -p 14301-14336:14301-14336 <image> sleep infinity
 ```
 
 The agent is then installed inside the container the same way as on a host, and started there.
 
-No extra privileges are needed — no `--cap-add`, no `--security-opt`. A second agent on the same
+`--hostname` gives the agent its name. Inside a container the hostname is the container id, such
+as `7ddf41ec429f`, unless `--hostname` sets it; `docker run --name` does not change it. The
+agent's own `--name` option overrides the hostname.
+
+*Find Agents* in Vallenta Studio lists an agent in a container on the same machine when its
+control port is published in the range 64000-64999. The announcement described under
+[Discovery](#discovery) does not leave a Docker bridge network.
+
+No extra privileges are needed: no `--cap-add`, no `--security-opt`. A second agent on the same
 host needs a second range: start it with `--port 64400 --session-port-base 14401` and publish
 those instead.
 
+### Discovery
+
+The agent announces its control port in the local network by mDNS, as the DNS-SD service
+`_vallenta-agent._tcp`. *Find Agents* in Vallenta Studio queries for that service and lists every
+answering agent with its name and address, so the address of a new Linux target does not have to
+be typed. The announcement carries the name, the agent version and the distribution; pairing
+stays required.
+
+- **UDP port 5353** must be open for incoming packets on the agent's machine, in addition to the
+  ports above. The query is a multicast packet and stays within one network segment: an agent
+  behind a router is added by its address.
+- The agent shares port 5353 with Avahi or systemd-resolved on the same machine and publishes its
+  address under a host name of its own, `vallenta-agent-<id>.local`.
+- A container on a Docker bridge network receives no multicast query; publish its control port in
+  the range 64000-64999 instead. A container started with `--network host` on a Linux host
+  announces itself on the interfaces of that host. Under Docker Desktop on Windows,
+  `--network host` joins the network of Docker's virtual machine, and the agent is not found from
+  Windows.
+- `--no-discovery` switches the announcement off. The banner line then reads
+  `Discovery    : off (--no-discovery)`.
+
+When port 5353 cannot be bound, the agent starts without the announcement and the banner line
+states the reason after `unavailable -`.
+
 ## Running it as a service
 
-`--install-service` writes a systemd **user** unit — no root, no system-wide state. Options given
-alongside the flag are written into the unit's `ExecStart` when they differ from their defaults,
-so the service starts with the same configuration. A default value is left out, which leaves the
-next agent version free to change it:
+`--install-service` writes a systemd **user** unit, without root rights and without system-wide
+state. Options given alongside the flag are written into the unit's `ExecStart` when they differ
+from their defaults, so the service starts with the same configuration. A default value is not
+written, so a changed default of a later agent version takes effect:
 
 ```sh
 vallenta-agent --install-service --scratch-root /srv/vallenta --max-sessions 8
@@ -154,16 +191,16 @@ It prints the three commands that activate the unit. The third, `loginctl enable
 keeps the agent running when no user is logged in; without it a user service stops at logout.
 
 `--uninstall-service` removes the unit and the enable symlink. It does not stop a running
-instance — it prints the two commands that finish the removal.
+instance; it prints the two commands that finish the removal.
 
 The unit file is written owner-readable only, because `--token` would otherwise leave a pairing
 secret in a world-readable file.
 
 ## Logs
 
-A service run is read with `journalctl --user -u vallenta-agent -f`, a container run with
-`docker logs -f`. Every line carries a timestamp, the level, the thread that wrote it and the
-fields of that one event. A deployment reads like this:
+The log of a service run is read with `journalctl --user -u vallenta-agent -f`, the log of a
+container run with `docker logs -f`. Every line contains a timestamp, the level, the thread that
+wrote it and the fields of that one event. The lines of a deployment:
 
 ```text
 2026-09-21T10:24:31.667208Z  INFO transfer-f8f9f7af96bb vallenta_agent::transfer: transfer connection accepted session=f8f9f7af96bb peer=192.168.1.20
@@ -171,14 +208,14 @@ fields of that one event. A deployment reads like this:
 2026-09-21T10:24:31.886760Z  INFO transfer-f8f9f7af96bb vallenta_agent::transfer: transfer finished session=f8f9f7af96bb files=2 bytes=41943061 ms=219 mb_per_s=191.1
 ```
 
-`--log-level` decides how much is recorded:
+`--log-level` sets how much is recorded:
 
 | Level | What it records |
 |---|---|
 | `error` | The agent's own function is broken: a listener that stopped accepting, a pairing store that cannot be written, a thread that cannot be spawned, `/proc/net/tcp` unreadable |
-| `warn` | A peer was refused or a session was ended: an invalid token, a path outside the working directory, a foreign peer on a session port, an expired deadline |
-| `info` | The default. Bound ports and the effective configuration, connections, pairings, every session's start and end, every deployed file with the rate it arrived at |
-| `debug` | One line per command with the time it took, and the `lldb-server` command line each session is started with |
+| `warn` | A peer was refused, a session was ended, or the announcement for *Find Agents* is not sent: an invalid token, a path outside the working directory, a foreign peer on a session port, an expired deadline, UDP port 5353 not bound |
+| `info` | The default. Bound ports and the effective configuration, the mDNS announcement on each network interface, connections, pairings, every session's start and end, every deployed file with its transfer rate |
+| `debug` | One line per command with its duration, and the `lldb-server` command line of each session |
 | `trace` | Nothing beyond `debug` |
 
 A level can be set per module, which makes one part of the agent verbose without the rest:
@@ -203,20 +240,20 @@ agent starts, add a variable there.
 ## Scratch root outside the home directory
 
 The agent creates its scratch root on demand, which works for any path under `$HOME`. A root
-elsewhere — `/srv/vallenta`, `/opt/myapps` — must exist and be owned by the agent's user:
+elsewhere, such as `/srv/vallenta` or `/opt/myapps`, must exist and be owned by the agent's user:
 
 ```sh
 sudo mkdir -p /srv/vallenta && sudo chown vallenta:vallenta /srv/vallenta
 ```
 
 Without that the agent still starts and still names the root in its banner; the first debug
-session is what fails, with a permission error.
+session then fails with a permission error.
 
 ## Updating
 
 Re-running the installer replaces the files in `~/.local/lib/vallenta-agent` with the current
-release. **Stop the agent first** — a running process keeps the binary it was started from, so an
-update underneath it takes effect only at the next start.
+release. **Stop the agent first**: a running process keeps executing the binary loaded at its
+start, so an update takes effect only at the next start.
 
 ```sh
 systemctl --user stop vallenta-agent
@@ -228,12 +265,12 @@ An agent started by hand rather than as a service is stopped with Ctrl-C or
 `pkill vallenta-agent`; install, then start it again.
 
 Pairings are preserved across an update. They are stored in
-`~/.config/vallenta-agent/authorized_clients.json`, which the installer never touches, so no
+`~/.config/vallenta-agent/authorized_clients.json`, which the installer does not change, so no
 machine has to be paired again. The pairing token still changes at every start; it is only needed
 to add a client that is not paired yet.
 
-Vallenta Studio offers to copy this command when it connects to an agent older than it supports,
-so an update is normally prompted rather than searched for.
+Vallenta Studio offers to copy this command when it connects to an agent older than its oldest
+supported version, so a required update is normally announced by the extension.
 
 To install a specific release instead of the current one, name it in `VALLENTA_AGENT_VERSION`.
 The variable is read by the shell that runs the script, so it goes after the pipe:
@@ -265,7 +302,7 @@ it, and are removed separately.
 
 The connection is authenticated but **not encrypted**: a trusted LAN is assumed, or a tunnel. A
 debug session also exposes lldb-server's platform protocol, which can start processes on the
-target, so a paired client can do anything the agent's user can. Working directories are confined
+target, so a paired client has the rights of the agent's user. Working directories are confined
 to the scratch root, which constrains paths rather than privileges.
 
 **Run the agent as a dedicated, low-privilege user. Never as root.**
@@ -277,12 +314,14 @@ to the scratch root, which constrains paths rather than privileges.
 | Option | Meaning |
 |---|---|
 | `--port` | control port (default 64300) |
+| `--name` | name of the agent in Vallenta Studio (default: the hostname) |
 | `--session-port-base` | first port of the session pool (default 14301) |
 | `--max-sessions` | concurrent debug sessions (default 4) |
 | `--scratch-root` | where deployed programs are kept (default `~/vallenta-scratch`) |
 | `--lldb-server` | path to lldb-server, if not next to the agent or on `PATH` |
 | `--token` | fixed pairing token instead of one generated per start, for CI |
 | `--no-loopback-trust` | require pairing from local clients too |
+| `--no-discovery` | do not announce the agent in the local network (mDNS, UDP port 5353) |
 | `--session-grace` | seconds a disconnected client may reconnect before its sessions are ended (default 30) |
 | `--connect-deadline` | seconds a new session waits for its debugger before it is reclaimed (default 30) |
 | `--log-level` | error, warn, info, debug or trace (default info) |
@@ -296,12 +335,12 @@ Bug reports, feature requests and questions belong in the
 as well as the extension. Linux debugging spans both, and which side a failure comes from is
 rarely apparent from a symptom alone.
 
-For a problem on the agent side, the startup banner carries most of what a first answer needs —
-agent version, distribution and glibc, `lldb-server` version and path. What the agent then did
-is in its log, and a run with `--log-level debug` records the most; see [Logs](#logs), including
-what to remove before posting one.
+For a problem on the agent side, the startup banner states most of the facts needed for a first
+answer: agent version, distribution and glibc, `lldb-server` version and path. The later actions
+of the agent are in its log, and a run with `--log-level debug` records the most; see
+[Logs](#logs), including what to remove before posting one.
 
 ## License
 
-Proprietary; see [LICENSE](LICENSE). The open-source components the agent is built with are
-listed with their notices in [THIRD-PARTY.md](THIRD-PARTY.md).
+Proprietary; see [LICENSE](LICENSE). The open-source components used in the agent are listed
+with their notices in [THIRD-PARTY.md](THIRD-PARTY.md).
