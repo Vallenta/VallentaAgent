@@ -262,7 +262,7 @@ depends on the setting `kernel.yama.ptrace_scope`:
 | Program of another user | The agent has the capability `CAP_SYS_PTRACE`, such as the agent run as root |
 
 When the debugger ends abruptly during a stop, such as a killed `lldb-dap` process, the attached
-program ends with `SIGTRAP`: `lldb-server` 18 leaves its breakpoints in the code. The output of an
+program ends with `SIGTRAP`: `lldb-server` leaves its breakpoints in the code. The output of an
 attached program stays on its own standard output and standard error and does not appear in
 VS Code.
 
