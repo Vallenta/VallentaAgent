@@ -11,6 +11,7 @@ This repository holds the installer and the documentation. The agent itself is a
 [Install and run](#install-and-run) · [lldb-server](#lldb-server) · [Pairing](#pairing) ·
 [Ports](#ports) · [Running it as a service](#running-it-as-a-service) · [Logs](#logs) ·
 [Environment of the debugged program](#environment-of-the-debugged-program) ·
+[Attaching to a running program](#attaching-to-a-running-program) ·
 [Scratch root outside the home directory](#scratch-root-outside-the-home-directory) ·
 [Updating](#updating) · [Removing the agent](#removing-the-agent) · [Security](#security) ·
 [Options](#options) · [Reporting problems](#reporting-problems) · [License](#license)
@@ -46,7 +47,7 @@ what has to be reachable, and what changes when the agent runs in a container.
 The startup banner lists the bound ports, the detected environment and the pairing token:
 
 ```text
-VallentaAgent 0.2.5
+VallentaAgent 0.2.6
 Name         : build-box
 Discovery    : mDNS on UDP 5353 (eth0)
 Control port : 64300
@@ -140,6 +141,12 @@ docker run -d --name debug-target --hostname debug-target -p 64300:64300 -p 1430
 
 The agent is then installed inside the container the same way as on a host, and started there.
 
+A process orphaned inside a container, such as an `lldb-server` process of an ended session, is
+reparented to the first process of the container (PID 1). From version 0.2.6 an agent started as
+that first process reaps these processes, so they leave no `<defunct>` entries in `ps`. Under
+another first process, such as `sleep infinity` in the command above, they remain until the
+container is restarted; `docker run --init` starts a first process that reaps them.
+
 `--hostname` gives the agent its name. Inside a container the hostname is the container id, such
 as `7ddf41ec429f`, unless `--hostname` sets it; `docker run --name` does not change it. The
 agent's own `--name` option overrides the hostname.
@@ -216,8 +223,8 @@ wrote it and the fields of that one event. The lines of a deployment:
 |---|---|
 | `error` | The agent's own function is broken: a listener that stopped accepting, a pairing store that cannot be written, a thread that cannot be spawned, `/proc/net/tcp` unreadable |
 | `warn` | A peer was refused, a session was ended, or the announcement for *Find Agents* is not sent: an invalid token, a path outside the working directory, a foreign peer on a session port, an expired deadline, UDP port 5353 not bound |
-| `info` | The default. Bound ports and the effective configuration, the mDNS announcement on each network interface, connections, pairings, every session's start and end, every deployed file with its transfer rate |
-| `debug` | One line per command with its duration, and the `lldb-server` command line of each session |
+| `info` | The default. Bound ports and the effective configuration, the mDNS announcement on each network interface, connections, pairings, every session's start and end, every deployed file with its transfer rate, every process list requested for an attach with the number of processes listed |
+| `debug` | One line per command with its duration, the `lldb-server` command line of each session, and the orphaned processes reaped by an agent running as PID 1 |
 | `trace` | Nothing beyond `debug` |
 
 A level can be set per module, which makes one part of the agent verbose without the rest:
