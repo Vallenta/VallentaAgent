@@ -148,7 +148,9 @@ agent's own `--name` option overrides the hostname.
 control port is published in the range 64000-64999. The announcement described under
 [Discovery](#discovery) does not leave a Docker bridge network.
 
-No extra privileges are needed: no `--cap-add`, no `--security-opt`. A second agent on the same
+A launch of a program needs no extra privileges: no `--cap-add`, no `--security-opt`. An attach
+to a running program needs `--cap-add=SYS_PTRACE`, see
+[Attaching to a running program](#attaching-to-a-running-program). A second agent on the same
 host needs a second range: start it with `--port 64400 --session-port-base 14401` and publish
 those instead.
 
@@ -236,6 +238,33 @@ An agent started from a shell passes on what that shell exported. An agent start
 passes on the unit's environment, which does not include what `.bashrc` or `.profile` export.
 `Environment=` lines in the unit, or `systemctl --user set-environment NAME=value` before the
 agent starts, add a variable there.
+
+## Attaching to a running program
+
+From version 0.2.6 the agent lists the processes of the target, and Vallenta Studio attaches the
+debugger to a program already running there, such as a service started outside VS Code. The
+program keeps running after the debugger detaches.
+
+The Linux kernel restricts the attach to a process not started by the debugger. The restriction
+depends on the setting `kernel.yama.ptrace_scope`:
+
+| `ptrace_scope` | Attach by the agent |
+|---|---|
+| 0 | To every process of the user of the agent |
+| 1 (Ubuntu, Docker Desktop) | After one of the preparations below |
+| 2 | Only with the capability `CAP_SYS_PTRACE` |
+| 3 | To no process; a lower value takes effect at the next start of the machine |
+
+| Target | Preparation |
+|---|---|
+| Docker container with the agent as root | The container is started with `--cap-add=SYS_PTRACE` |
+| Agent run as the user of the program | `kernel.yama.ptrace_scope` set to 0 with `sysctl`, or a call of `prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY)` in the program |
+| Program of another user | The agent has the capability `CAP_SYS_PTRACE`, such as the agent run as root |
+
+When the debugger ends abruptly during a stop, such as a killed `lldb-dap` process, the attached
+program ends with `SIGTRAP`: `lldb-server` 18 leaves its breakpoints in the code. The output of an
+attached program stays on its own standard output and standard error and does not appear in
+VS Code.
 
 ## Scratch root outside the home directory
 
