@@ -156,8 +156,8 @@ control port is published in the range 64000-64999. The announcement described u
 [Discovery](#discovery) does not leave a Docker bridge network.
 
 A launch of a program needs no extra privileges: no `--cap-add`, no `--security-opt`. An attach
-to a running program needs `--cap-add=SYS_PTRACE`, see
-[Attaching to a running program](#attaching-to-a-running-program). A second agent on the same
+to a running program by an agent running as root in the container needs `--cap-add=SYS_PTRACE`,
+see [Attaching to a running program](#attaching-to-a-running-program). A second agent on the same
 host needs a second range: start it with `--port 64400 --session-port-base 14401` and publish
 those instead.
 
@@ -252,21 +252,33 @@ From version 0.2.6 the agent lists the processes of the target, and Vallenta Stu
 debugger to a program already running there, such as a service started outside VS Code. The
 program keeps running after the debugger detaches.
 
-The Linux kernel restricts the attach to a process not started by the debugger. The restriction
-depends on the setting `kernel.yama.ptrace_scope`:
+The requirements in this section apply to the attach only. A program started by the debugger, the
+usual case, is debugged by an agent running as any user, without root and without a capability.
 
-| `ptrace_scope` | Attach by the agent |
-|---|---|
-| 0 | To every process of the user of the agent |
-| 1 (Ubuntu, Docker Desktop) | After one of the preparations below |
-| 2 | Only with the capability `CAP_SYS_PTRACE` |
-| 3 | To no process; a lower value takes effect at the next start of the machine |
+The Linux kernel restricts the attach to a program not started by the debugger. The attach is
+carried out by the `lldb-server` process started by the agent, under the user of the agent. Three
+facts decide what the attach needs: the user of the agent, the user of the program, and the kernel
+setting `kernel.yama.ptrace_scope`, shown by `sysctl kernel.yama.ptrace_scope`.
 
-| Target | Preparation |
-|---|---|
-| Docker container with the agent as root | The container is started with `--cap-add=SYS_PTRACE` |
-| Agent run as the user of the program | `kernel.yama.ptrace_scope` set to 0 with `sysctl`, or a call of `prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY)` in the program |
-| Program of another user | The agent has the capability `CAP_SYS_PTRACE`, such as the agent run as root |
+| Agent runs as | Program runs as | Needed for the attach |
+|---|---|---|
+| A user other than root | The same user as the agent | `ptrace_scope` 0: nothing. `ptrace_scope` 1, the value on Ubuntu and in Docker Desktop: `sudo sysctl -w kernel.yama.ptrace_scope=0`, or a call of `prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY)` in the program. `ptrace_scope` 2: `CAP_SYS_PTRACE` |
+| A user other than root | Another user | `CAP_SYS_PTRACE` |
+| root, on a Linux machine | Any user | Nothing |
+| root, in a Docker container | Any user | The container is started with `--cap-add=SYS_PTRACE` |
+
+`ptrace_scope` 3 permits no attach at all; a lower value takes effect at the next start of the
+machine. `sysctl -w` sets the value until the next start; a file in `/etc/sysctl.d` keeps it.
+
+The capability `CAP_SYS_PTRACE` is needed only in the rows naming it, and root has it on a Linux
+machine. Docker removes it from root in a container, and `--cap-add=SYS_PTRACE` gives it back. An
+agent running as a user other than root passes it on to `lldb-server` only as an ambient
+capability, such as from a systemd system service with `User=` set to the agent's user and
+`AmbientCapabilities=CAP_SYS_PTRACE`. The user service written by `--install-service` has no
+capability to pass on. A capability set on the agent's file with `setcap` stays with the agent
+and does not reach `lldb-server`. The agent reports whether its `lldb-server` receives the
+capability, and Vallenta Studio refuses an attach to a program of another user before the attempt
+when it does not.
 
 When the debugger ends abruptly during a stop, such as a killed `lldb-dap` process, the attached
 program ends with `SIGTRAP`: `lldb-server` leaves its breakpoints in the code. The output of an
@@ -341,7 +353,11 @@ debug session also exposes lldb-server's platform protocol, which can start proc
 target, so a paired client has the rights of the agent's user. Working directories are confined
 to the scratch root, which constrains paths rather than privileges.
 
-**Run the agent as a dedicated, low-privilege user. Never as root.**
+**Run the agent as a dedicated user other than root.** Starting and debugging a program needs no
+further rights. Root or the capability `CAP_SYS_PTRACE` is needed only for an attach to a program
+of another user, or to any program under `kernel.yama.ptrace_scope` 2; see
+[Attaching to a running program](#attaching-to-a-running-program). A paired client then has these
+rights as well, and with an agent running as root, every right on the machine.
 
 ## Options
 
